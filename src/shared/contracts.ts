@@ -48,6 +48,7 @@ export const aiAnalysisSchema = z.object({
   summary: z.string().min(1).max(800),
   positiveSignals: z.array(z.string().min(1).max(240)).max(5),
   negativeSignals: z.array(z.string().min(1).max(240)).max(5),
+  movementDrivers: z.array(z.string().min(1).max(240)).max(3).default([]),
 });
 
 export type AiAnalysis = z.infer<typeof aiAnalysisSchema>;
@@ -191,6 +192,35 @@ export type SnapshotSummary = {
   summary: string;
   positiveSignals: string[];
   negativeSignals: string[];
+  movementDrivers?: string[];
+  classifiedEvidenceCount?: number;
   sourceBreakdown: SourceBreakdown;
   sourceStatus: Record<string, string>;
 };
+
+/** Readings with fewer classified items than this are flagged as low evidence. */
+export const LOW_EVIDENCE_THRESHOLD = 10;
+
+export type EvidenceWeight = {
+  classifiedCount: number;
+  sourceCategories: number;
+  isLowEvidence: boolean;
+  label: string;
+};
+
+export function snapshotEvidenceWeight(snapshot: SnapshotSummary): EvidenceWeight {
+  const breakdownCounts = Object.values(snapshot.sourceBreakdown);
+  const classifiedCount = typeof snapshot.classifiedEvidenceCount === "number"
+    ? snapshot.classifiedEvidenceCount
+    : breakdownCounts.reduce((total, count) => total + count, 0);
+  const sourceCategories = breakdownCounts.filter((count) => count > 0).length;
+  const isLowEvidence = classifiedCount < LOW_EVIDENCE_THRESHOLD || snapshot.confidence === "Low";
+  const itemWord = classifiedCount === 1 ? "item" : "items";
+  const sourceWord = sourceCategories === 1 ? "source" : "sources";
+  return {
+    classifiedCount,
+    sourceCategories,
+    isLowEvidence,
+    label: `${classifiedCount} ${itemWord} · ${sourceCategories} ${sourceWord}`,
+  };
+}

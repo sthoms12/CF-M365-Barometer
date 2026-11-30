@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { ProductSummary, SupplyDemandScore } from "../../shared/contracts";
+import { snapshotEvidenceWeight, type ProductSummary, type SupplyDemandScore } from "../../shared/contracts";
 import { api, formatDate } from "../api";
 import { readProductBootstrap } from "../bootstrap";
 import { EmptyState, MicrosoftInvestmentPanel, Momentum, Score, TemperatureBadge } from "../components";
@@ -110,6 +110,8 @@ export function ProductPage() {
   }
   const { product, mentions } = detail;
   const snapshot = product.snapshot;
+  const evidence = snapshot ? snapshotEvidenceWeight(snapshot) : null;
+  const drivers = snapshot?.movementDrivers ?? [];
   const maxSourceCount = snapshot
     ? Math.max(1, ...Object.values(snapshot.sourceBreakdown))
     : 1;
@@ -132,7 +134,13 @@ export function ProductPage() {
         </div>
         <div className="product-hero-aside">
           <MicrosoftInvestmentPanel investment={product.microsoftInvestment} />
-          {snapshot ? <Score value={snapshot.barometerScore} size="large" /> : <span className="no-score">Pending first reading</span>}
+          {snapshot && evidence ? (
+            <div className="score-stack">
+              <Score value={snapshot.barometerScore} size="large" />
+              <span className="evidence-weight">{evidence.label}</span>
+              {evidence.isLowEvidence && <span className="low-evidence">Low evidence</span>}
+            </div>
+          ) : <span className="no-score">Pending first reading</span>}
         </div>
       </section>
       <SupplyDemand score={product.supplyDemand} />
@@ -144,6 +152,17 @@ export function ProductPage() {
             <div><span>Confidence</span><strong>{snapshot.confidence}</strong></div>
             <div><span>Discussion volume</span><strong>{snapshot.discussionVolume}</strong></div>
           </section>
+          {drivers.length > 0 && (
+            <section className="detail-band drivers-band">
+              <div>
+                <p className="eyebrow">What changed</p>
+                <h2>Why it moved</h2>
+              </div>
+              <ul className="driver-list">
+                {drivers.map((driver) => <li key={driver}>{driver}</li>)}
+              </ul>
+            </section>
+          )}
           <section className="detail-band summary-band">
             <div><p className="eyebrow">Current reading</p><h2>What the community signal says</h2></div>
             <p className="summary-copy">{snapshot.summary}</p>

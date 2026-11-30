@@ -1,4 +1,4 @@
-import type { ProductSummary } from "../shared/contracts";
+import { snapshotEvidenceWeight, type ProductSummary } from "../shared/contracts";
 import { buildHomeSections, homeSectionCopy, homeSectionOrder } from "../shared/home";
 import { investmentPanelHtml } from "./investment-html";
 
@@ -40,17 +40,23 @@ export function renderSiteHeader(active: "home" | "products" | "none"): string {
 export function productCardHtml(product: ProductSummary): string {
   const href = `/products/${encodeURIComponent(product.slug)}`;
   const snapshot = product.snapshot;
+  const evidence = snapshot ? snapshotEvidenceWeight(snapshot) : null;
+  const topDriver = snapshot?.movementDrivers?.[0] ?? null;
   const score = snapshot
     ? `<div class="score score-normal score-${scoreTone(snapshot.barometerScore)}" aria-label="Barometer score ${snapshot.barometerScore}"><span>${snapshot.barometerScore}</span><small>/100</small></div>`
     : `<span class="no-score">Pending</span>`;
-  const meta = snapshot
-    ? `<span class="temperature temperature-${snapshot.temperature.toLowerCase()}">${escapeHtml(snapshot.temperature)}</span>${momentumHtml(snapshot.momentum)}<span>${escapeHtml(snapshot.discussionVolume)} volume</span>`
+  const driverHtml = topDriver
+    ? `<p class="card-driver"><strong>Why it moved:</strong> ${escapeHtml(topDriver)}</p>`
+    : "";
+  const lowEvidence = evidence?.isLowEvidence ? `<span class="low-evidence">Low evidence</span>` : "";
+  const meta = snapshot && evidence
+    ? `<span class="temperature temperature-${snapshot.temperature.toLowerCase()}">${escapeHtml(snapshot.temperature)}</span>${momentumHtml(snapshot.momentum)}<span class="evidence-weight">${escapeHtml(evidence.label)}</span>${lowEvidence}`
     : `<span>Awaiting first automated analysis</span>`;
   const stale = product.isStale
     ? `<span class="stale">${icon(13, `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`)} Stale</span>`
     : "";
   const investment = investmentPanelHtml(product.microsoftInvestment, escapeHtml, "compact");
-  return `<a class="product-card" href="${href}"><div class="product-card-main"><div><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description ?? "")}</p></div>${score}</div>${investment}<div class="product-card-meta">${meta}${stale}</div></a>`;
+  return `<a class="product-card" href="${href}"><div class="product-card-main"><div><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description ?? "")}</p></div>${score}</div>${investment}${driverHtml}<div class="product-card-meta">${meta}${stale}</div></a>`;
 }
 
 export function renderHomeAppShell(products: ProductSummary[]): string {

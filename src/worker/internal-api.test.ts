@@ -69,6 +69,7 @@ CREATE TABLE sentiment_snapshots (
   summary TEXT NOT NULL,
   positive_signals_json TEXT NOT NULL,
   negative_signals_json TEXT NOT NULL,
+  movement_drivers_json TEXT NOT NULL DEFAULT '[]',
   source_breakdown_json TEXT NOT NULL,
   source_status_json TEXT NOT NULL,
   classified_evidence_count INTEGER NOT NULL,
@@ -98,6 +99,18 @@ CREATE TABLE source_mentions (
   excerpt TEXT NOT NULL,
   published_at TEXT,
   source_rank INTEGER NOT NULL
+);
+
+CREATE TABLE signals (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  week TEXT NOT NULL,
+  source TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('supply', 'demand')),
+  value REAL NOT NULL,
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  collected_at TEXT NOT NULL,
+  UNIQUE (product_id, week, source)
 );
 `;
 
@@ -353,6 +366,86 @@ describe("internal analysis bot API", () => {
     expect(result.score).toBe(50);
     expect(runRow(sqlite, runId).status).toBe("completed");
     expect(productRow(sqlite, "prod-old").deferredWeek).toBe(1);
+  });
+
+  it("stores empty movementDrivers on first reading and delta-aware drivers on subsequent readings", async () => {
+    const { sqlite, db } = createDatabase();
+    insertProduct(sqlite, { id: "prod-old", slug: "oldest-due", name: "Oldest Due" });
+    const prompts: string[] = [];
+    let call = 0;
+    const env = {
+      DB: db,
+      INGEST_TOKEN: TOKEN,
+      AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      ASSETS: {} as Fetcher,
+      AI: {
+        run: async (_model: string, input: { messages: Array<{ content: string }> }) => {
+          prompts.push(input.messages[0]?.content ?? "");
+          call += 1;
+          if (call === 1) {
+            return {
+              response: {
+                ...aiAnalysis,
+                movementDrivers: ["Should be ignored on first reading"],
+              },
+            };
+          }
+          return {
+            response: {
+              ...aiAnalysis,
+              classifications: [
+                { id: "1", sentiment: "negative" },
+                { id: "2", sentiment: "negative" },
+                { id: "3", sentiment: "negative" },
+              ],
+              summary: "Admins report rollout regressions.",
+              movementDrivers: ["Shared mailbox regression after update"],
+            },
+          };
+        },
+      } as unknown as Env["AI"],
+      PUBLIC_API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as Env;
+
+    const first = await api(env, "/api/internal/analysis-runs", {
+      method: "POST",
+      body: JSON.stringify({ productSlug: "oldest-due" }),
+    });
+    const firstRun = await first.json() as { runId: string };
+    expect((await api(env, `/api/internal/analysis-runs/${firstRun.runId}/ingest`, {
+      method: "POST",
+      body: JSON.stringify(ingestBody),
+    })).status).toBe(200);
+
+    const firstDetail = await (await api(env, "/api/products/oldest-due")).json() as {
+      product: { snapshot: { classifiedEvidenceCount: number; movementDrivers: string[] } };
+    };
+    expect(firstDetail.product.snapshot.classifiedEvidenceCount).toBe(3);
+    expect(firstDetail.product.snapshot.movementDrivers).toEqual([]);
+    expect(prompts[0]).toContain("first reading");
+
+    // Ensure the second snapshot sorts strictly after the first in SQLite.
+    sqlite.prepare("UPDATE sentiment_snapshots SET analyzed_at = '2026-09-01T00:00:00.000Z'").run();
+
+    const second = await api(env, "/api/internal/analysis-runs", {
+      method: "POST",
+      body: JSON.stringify({ productSlug: "oldest-due" }),
+    });
+    const secondRun = await second.json() as { runId: string };
+    expect((await api(env, `/api/internal/analysis-runs/${secondRun.runId}/ingest`, {
+      method: "POST",
+      body: JSON.stringify(ingestBody),
+    })).status).toBe(200);
+
+    expect(prompts[1]).toContain("Previous reading context (score 50/100):");
+    expect(prompts[1]).toContain("Mixed recent discussion.");
+
+    const secondDetail = await (await api(env, "/api/products/oldest-due")).json() as {
+      product: { snapshot: { classifiedEvidenceCount: number; movementDrivers: string[]; momentum: number } };
+    };
+    expect(secondDetail.product.snapshot.classifiedEvidenceCount).toBe(3);
+    expect(secondDetail.product.snapshot.momentum).toBe(-50);
+    expect(secondDetail.product.snapshot.movementDrivers).toEqual(["Shared mailbox regression after update"]);
   });
 
   it("returns an AI scoring error and defers the product for one day", async () => {

@@ -164,15 +164,31 @@ describe("public HTML", () => {
   });
 
   it("renders a product reading from stored fields only", () => {
-    const html = applySeoToShell(shell, buildProductPage(reading, [{
+    const withDrivers = {
+      ...reading,
+      snapshot: {
+        ...reading.snapshot!,
+        classifiedEvidenceCount: 6,
+        movementDrivers: ["Admin reports of licensing friction rose this week"],
+      },
+    };
+    const page = buildProductPage(withDrivers, [{
       sourceType: "reddit",
       sourceTitle: "Copilot thread",
       sourceUrl: "https://example.com/thread",
       sentiment: "positive",
       excerpt: "Helpful for drafts.",
-    }]));
+    }]);
+    const html = applySeoToShell(shell, page);
     expect(html).toContain("<title>Microsoft 365 Copilot Sentiment &amp; User Issues | M365 Barometer</title>");
     expect(html).toContain(`href="${CANONICAL_ORIGIN}/products/microsoft-365-copilot"`);
+    expect(html).toContain("6 items · 3 sources");
+    expect(html).toContain("Low evidence");
+    expect(html).toContain("Why it moved");
+    expect(html).toContain("Admin reports of licensing friction rose this week");
+    expect(page.markdown).toContain("## Why it moved");
+    expect(page.markdown).toContain("Admin reports of licensing friction rose this week");
+    expect(page.markdown).toContain("6 items · 3 sources (Low evidence)");
     expect(html).toContain("Useful drafts");
     expect(html).toContain("Hallucinations");
     expect(html).toContain("reddit: 4");

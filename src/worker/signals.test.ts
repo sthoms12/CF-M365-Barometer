@@ -75,6 +75,8 @@ CREATE TABLE sentiment_snapshots (
   summary TEXT,
   positive_signals_json TEXT,
   negative_signals_json TEXT,
+  movement_drivers_json TEXT NOT NULL DEFAULT '[]',
+  classified_evidence_count INTEGER NOT NULL DEFAULT 0,
   source_breakdown_json TEXT,
   source_status_json TEXT
 );

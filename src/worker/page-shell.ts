@@ -1,4 +1,4 @@
-import type { ProductSummary, SupplyDemandScore } from "../shared/contracts";
+import { snapshotEvidenceWeight, type ProductSummary, type SupplyDemandScore } from "../shared/contracts";
 import { momentumHtml, productCardHtml, renderSiteHeader } from "./home-shell";
 import { investmentPanelHtml } from "./investment-html";
 
@@ -114,14 +114,21 @@ export function renderProductAppShell(
 ): string {
   const safe = safeMentions(mentions);
   const snapshot = product.snapshot;
-  const score = snapshot ? scoreHtml(snapshot.barometerScore, "large") : `<span class="no-score">Pending first reading</span>`;
+  const evidence = snapshot ? snapshotEvidenceWeight(snapshot) : null;
+  const drivers = snapshot?.movementDrivers ?? [];
+  const score = snapshot && evidence
+    ? `<div class="score-stack">${scoreHtml(snapshot.barometerScore, "large")}<span class="evidence-weight">${escapeHtml(evidence.label)}</span>${evidence.isLowEvidence ? `<span class="low-evidence">Low evidence</span>` : ""}</div>`
+    : `<span class="no-score">Pending first reading</span>`;
   const investment = investmentPanelHtml(product.microsoftInvestment, escapeHtml, "panel");
   const hero = `<section class="product-hero"><div><p class="eyebrow">Microsoft 365 community barometer</p><h1>${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description ?? "")}</p><span class="last-analyzed">Last analyzed: ${escapeHtml(formatDate(product.lastAnalyzedAt))}${product.isStale ? " · stale" : ""}</span></div><div class="product-hero-aside">${investment}${score}</div></section>`;
+  const driversHtml = drivers.length > 0
+    ? `<section class="detail-band drivers-band"><div><p class="eyebrow">What changed</p><h2>Why it moved</h2></div><ul class="driver-list">${drivers.map((driver) => `<li>${escapeHtml(driver)}</li>`).join("")}</ul></section>`
+    : "";
   const maxSourceCount = snapshot
     ? Math.max(1, ...Object.values(snapshot.sourceBreakdown))
     : 1;
   const reading = snapshot
-    ? `<section class="metric-strip"><div><span>Temperature</span><span class="temperature temperature-${snapshot.temperature.toLowerCase()}">${escapeHtml(snapshot.temperature)}</span></div><div><span>Momentum</span>${momentumHtml(snapshot.momentum)}</div><div><span>Confidence</span><strong>${escapeHtml(snapshot.confidence)}</strong></div><div><span>Discussion volume</span><strong>${escapeHtml(snapshot.discussionVolume)}</strong></div></section><section class="detail-band summary-band"><div><p class="eyebrow">Current reading</p><h2>What the community signal says</h2></div><p class="summary-copy">${escapeHtml(snapshot.summary)}</p></section><section class="signal-columns"><div><h2>Positive signals</h2><ul>${snapshot.positiveSignals.map((signal) => `<li>${escapeHtml(signal)}</li>`).join("")}</ul></div><div><h2>Negative signals</h2><ul>${snapshot.negativeSignals.map((signal) => `<li>${escapeHtml(signal)}</li>`).join("")}</ul></div></section><section class="detail-band"><h2>Historical trend</h2>${trendHtml(history)}</section><section class="detail-band"><h2>Source breakdown</h2><div class="source-bars">${Object.entries(snapshot.sourceBreakdown).map(([source, count]) => `<div><span>${escapeHtml(source)}</span><div><i style="width:${Math.min(100, Math.round((count / maxSourceCount) * 100))}%"></i></div><strong>${count}</strong></div>`).join("")}</div></section><section class="detail-band"><h2>Sample public mentions</h2>${mentionHtml(safe)}</section>`
+    ? `<section class="metric-strip"><div><span>Temperature</span><span class="temperature temperature-${snapshot.temperature.toLowerCase()}">${escapeHtml(snapshot.temperature)}</span></div><div><span>Momentum</span>${momentumHtml(snapshot.momentum)}</div><div><span>Confidence</span><strong>${escapeHtml(snapshot.confidence)}</strong></div><div><span>Discussion volume</span><strong>${escapeHtml(snapshot.discussionVolume)}</strong></div></section>${driversHtml}<section class="detail-band summary-band"><div><p class="eyebrow">Current reading</p><h2>What the community signal says</h2></div><p class="summary-copy">${escapeHtml(snapshot.summary)}</p></section><section class="signal-columns"><div><h2>Positive signals</h2><ul>${snapshot.positiveSignals.map((signal) => `<li>${escapeHtml(signal)}</li>`).join("")}</ul></div><div><h2>Negative signals</h2><ul>${snapshot.negativeSignals.map((signal) => `<li>${escapeHtml(signal)}</li>`).join("")}</ul></div></section><section class="detail-band"><h2>Historical trend</h2>${trendHtml(history)}</section><section class="detail-band"><h2>Source breakdown</h2><div class="source-bars">${Object.entries(snapshot.sourceBreakdown).map(([source, count]) => `<div><span>${escapeHtml(source)}</span><div><i style="width:${Math.min(100, Math.round((count / maxSourceCount) * 100))}%"></i></div><strong>${count}</strong></div>`).join("")}</div></section><section class="detail-band"><h2>Sample public mentions</h2>${mentionHtml(safe)}</section>`
     : emptyStateHtml("The first automated Last30Days analysis is scheduled. No manual import is required.");
   const main = `<main class="page-shell">${hero}${supplyDemandHtml(product.supplyDemand)}${reading}</main>`;
   return `<div class="app-shell">${renderSiteHeader("products")}${main}${jsonScript("product-bootstrap", { product, mentions: safe, history })}</div>`;

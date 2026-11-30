@@ -6,6 +6,7 @@ const response = {
   summary: "Community sentiment is positive.",
   positiveSignals: ["Useful improvements"],
   negativeSignals: [],
+  movementDrivers: [],
 };
 
 describe("Workers AI response parsing", () => {
@@ -13,15 +14,21 @@ describe("Workers AI response parsing", () => {
     expect(parseAiAnalysisResponse(response)).toEqual(response);
   });
 
-  it("accepts JSON string responses", () => {
-    expect(parseAiAnalysisResponse(JSON.stringify(response))).toEqual(response);
+  it("accepts JSON string responses and defaults omitted movementDrivers to empty", () => {
+    const legacy = {
+      classifications: response.classifications,
+      summary: response.summary,
+      positiveSignals: response.positiveSignals,
+      negativeSignals: response.negativeSignals,
+    };
+    expect(parseAiAnalysisResponse(JSON.stringify(legacy))).toEqual(response);
   });
 
   it("rejects missing responses", () => {
     expect(() => parseAiAnalysisResponse(undefined)).toThrow("Workers AI returned no response");
   });
 
-  it("requests enough tokens for 60 compact per-item classifications", () => {
+  it("requests enough tokens for 60 compact per-item classifications and movement drivers", () => {
     const evidence = Array.from({ length: 60 }, (_, index) => ({
       id: `evidence-${index}`,
       source: "reddit",
@@ -36,9 +43,15 @@ describe("Workers AI response parsing", () => {
     expect(input.max_tokens).toBeLessThanOrEqual(4096);
     expect(input.messages[0].content).toContain("only its original id and sentiment");
     expect(input.messages[0].content).toContain("evidence-59");
+    expect(input.messages[0].content).toContain("first reading");
     expect(input.response_format.json_schema.schema.properties.classifications.items.properties).toEqual({
       id: { type: "string" },
       sentiment: { type: "string", enum: ["positive", "neutral", "negative"] },
+    });
+    expect(input.response_format.json_schema.schema.properties.movementDrivers).toEqual({
+      type: "array",
+      items: { type: "string" },
+      maxItems: 3,
     });
 
     const worstCase = JSON.stringify({
@@ -46,7 +59,25 @@ describe("Workers AI response parsing", () => {
       summary: "s".repeat(800),
       positiveSignals: Array.from({ length: 5 }, () => "p".repeat(240)),
       negativeSignals: Array.from({ length: 5 }, () => "n".repeat(240)),
+      movementDrivers: Array.from({ length: 3 }, () => "d".repeat(240)),
     });
     expect(Math.ceil(worstCase.length / 4)).toBeLessThanOrEqual(AI_ANALYSIS_MAX_TOKENS);
+  });
+
+  it("includes previous snapshot context when generating delta-aware movement drivers", () => {
+    const evidence = [
+      { id: "e-1", source: "reddit", title: "Shared mailbox bug", excerpt: "Broken after update.", rank: 1 },
+    ];
+    const input = analysisModelInput("New Outlook", evidence, {
+      barometerScore: 45,
+      summary: "Mixed feedback on calendar speed.",
+      positiveSignals: ["Faster search"],
+      negativeSignals: ["Missing PST support"],
+    });
+    const prompt = input.messages[0].content;
+    expect(prompt).toContain("Previous reading context (score 45/100):");
+    expect(prompt).toContain("Mixed feedback on calendar speed.");
+    expect(prompt).toContain("Missing PST support");
+    expect(prompt).toContain("movementDrivers");
   });
 });

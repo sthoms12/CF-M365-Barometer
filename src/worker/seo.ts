@@ -1,4 +1,10 @@
-import type { ProductSummary, SnapshotSummary, SupplyDemandScore } from "../shared/contracts";
+import {
+  LOW_EVIDENCE_THRESHOLD,
+  snapshotEvidenceWeight,
+  type ProductSummary,
+  type SnapshotSummary,
+  type SupplyDemandScore,
+} from "../shared/contracts";
 import { ANNOUNCEMENT_WINDOW_DAYS, ROADMAP_STATUS_ORDER, investmentView } from "../shared/investment";
 import { MIN_CLASSIFIED_EVIDENCE } from "./analysis";
 import { renderHomeAppShell, renderSiteHeader } from "./home-shell";
@@ -245,6 +251,7 @@ export function buildMethodologyPage(): PublicPage {
           `Classified evidence is positive, neutral, or negative. The score is ${midpoint} when nothing was classified. Otherwise it starts at ${midpoint}, adds ${midpoint} times the share of items that are positive, and subtracts ${midpoint} times the share of items that are negative. The result is rounded to the nearest integer and kept inside 0–100. Neutral items stay in the share and do not push the score. Every classified item counts equally.`,
           `A reading is stored only when at least ${MIN_CLASSIFIED_EVIDENCE} evidence items were classified.`,
           "Momentum is this score minus the product's previous stored score. With no previous score, momentum is 0.",
+          "When a previous reading exists, Workers AI also summarizes 1–3 concise movement drivers explaining what shifted in public discussion compared to the prior reading. Movement drivers do not alter the deterministic score.",
         ],
       },
       {
@@ -259,6 +266,7 @@ export function buildMethodologyPage(): PublicPage {
         paragraphs: [
           "The sentiment confidence names are Very High, High, Medium, and Low. They use the number of classified items and the number of source categories with at least one item.",
           `Very High: at least ${CONFIDENCE_VERY_HIGH_ITEMS} classified items and at least ${CONFIDENCE_VERY_HIGH_CATEGORIES} categories. High: at least ${CONFIDENCE_HIGH_ITEMS} classified items and at least ${CONFIDENCE_HIGH_CATEGORIES} categories. Medium: at least ${CONFIDENCE_MEDIUM_ITEMS} classified items and at least ${CONFIDENCE_MEDIUM_CATEGORIES} categories. Low: below that.`,
+          `Readings with fewer than ${LOW_EVIDENCE_THRESHOLD} classified items or Low confidence are visibly flagged as Low evidence alongside their item and source counts.`,
           `When ${CONFIDENCE_FAILURES_BEFORE_DROP} or more configured sources have status failed, confidence drops one step. Low stays Low.`,
           "The source categories are reddit, x, blogs, forums, youtube, and other. Web evidence is counted as blogs. Hacker News evidence is counted as forums.",
         ],
@@ -480,6 +488,9 @@ export function buildProductPage(
   const sections = [
     snapshot ? readingSection(snapshot) : "<p>No automated reading is stored for this product yet.</p>",
     product.isStale ? "<p>Stale</p>" : "",
+    snapshot && snapshot.movementDrivers && snapshot.movementDrivers.length
+      ? `<h2>Why it moved</h2><ul>${snapshot.movementDrivers.map((driver) => `<li>${escapeHtml(driver)}</li>`).join("")}</ul>`
+      : "",
     snapshot && snapshot.positiveSignals.length
       ? `<h2>Positive signals</h2><ul>${snapshot.positiveSignals.map((signal) => `<li>${escapeHtml(signal)}</li>`).join("")}</ul>`
       : "",
@@ -607,7 +618,10 @@ function renderProductSummary(product: ProductSummary): string {
 }
 
 function readingSection(snapshot: SnapshotSummary): string {
+  const evidence = snapshotEvidenceWeight(snapshot);
+  const weightLine = evidence.isLowEvidence ? `${evidence.label} (Low evidence)` : evidence.label;
   return `<p>Barometer score: ${snapshot.barometerScore}/100</p>
+    <p>Evidence: ${escapeHtml(weightLine)}</p>
     <p>Temperature: ${escapeHtml(snapshot.temperature)}</p>
     <p>Momentum: ${formatMomentum(snapshot.momentum)}</p>
     <p>Confidence: ${escapeHtml(snapshot.confidence)}</p>

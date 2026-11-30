@@ -1,6 +1,11 @@
 import { ArrowDownRight, ArrowUpRight, Clock3 } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { MicrosoftInvestment, ProductSummary, SnapshotSummary } from "../shared/contracts";
+import {
+  snapshotEvidenceWeight,
+  type MicrosoftInvestment,
+  type ProductSummary,
+  type SnapshotSummary,
+} from "../shared/contracts";
 import { investmentView } from "../shared/investment";
 
 export function Score({ value, size = "normal" }: { value: number; size?: "normal" | "large" }) {
@@ -67,6 +72,9 @@ export function MicrosoftInvestmentPanel({ investment, compact = false }: { inve
 }
 
 export function ProductCard({ product }: { product: ProductSummary }) {
+  const snapshot = product.snapshot;
+  const evidence = snapshot ? snapshotEvidenceWeight(snapshot) : null;
+  const topDriver = snapshot?.movementDrivers?.[0] ?? null;
   return (
     <Link className="product-card" to={`/products/${product.slug}`}>
       <div className="product-card-main">
@@ -74,15 +82,19 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           <h3>{product.name}</h3>
           <p>{product.description}</p>
         </div>
-        {product.snapshot ? <Score value={product.snapshot.barometerScore} /> : <span className="no-score">Pending</span>}
+        {snapshot ? <Score value={snapshot.barometerScore} /> : <span className="no-score">Pending</span>}
       </div>
       <MicrosoftInvestmentPanel investment={product.microsoftInvestment} compact />
+      {topDriver && (
+        <p className="card-driver"><strong>Why it moved:</strong> {topDriver}</p>
+      )}
       <div className="product-card-meta">
-        {product.snapshot ? (
+        {snapshot && evidence ? (
           <>
-            <TemperatureBadge value={product.snapshot.temperature} />
-            <Momentum value={product.snapshot.momentum} />
-            <span>{product.snapshot.discussionVolume} volume</span>
+            <TemperatureBadge value={snapshot.temperature} />
+            <Momentum value={snapshot.momentum} />
+            <span className="evidence-weight">{evidence.label}</span>
+            {evidence.isLowEvidence && <span className="low-evidence">Low evidence</span>}
           </>
         ) : <span>Awaiting first automated analysis</span>}
         {product.isStale && <span className="stale"><Clock3 size={13} /> Stale</span>}

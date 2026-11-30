@@ -26,8 +26,17 @@ type SnapshotRow = {
   summary: string;
   positive_signals_json: string;
   negative_signals_json: string;
+  movement_drivers_json: string | null;
+  classified_evidence_count: number;
   source_breakdown_json: string;
   source_status_json: string;
+};
+
+export type PreviousSnapshotContext = {
+  barometerScore: number;
+  summary: string;
+  positiveSignals: string[];
+  negativeSignals: string[];
 };
 
 function parseJson<T>(value: string, fallback: T): T {
@@ -51,6 +60,8 @@ export function mapSnapshot(row: SnapshotRow | null): SnapshotSummary | null {
     summary: row.summary,
     positiveSignals: parseJson(row.positive_signals_json, []),
     negativeSignals: parseJson(row.negative_signals_json, []),
+    movementDrivers: parseJson(row.movement_drivers_json ?? "[]", []),
+    classifiedEvidenceCount: row.classified_evidence_count,
     sourceBreakdown: parseJson(row.source_breakdown_json, {
       reddit: 0, x: 0, blogs: 0, forums: 0, youtube: 0, other: 0,
     }),
@@ -63,7 +74,8 @@ export async function getProducts(db: D1Database): Promise<ProductSummary[]> {
     SELECT p.*,
       s.id AS snapshot_id, s.analyzed_at, s.barometer_score, s.temperature, s.momentum,
       s.confidence, s.discussion_volume, s.summary, s.positive_signals_json,
-      s.negative_signals_json, s.source_breakdown_json, s.source_status_json,
+      s.negative_signals_json, s.movement_drivers_json, s.classified_evidence_count,
+      s.source_breakdown_json, s.source_status_json,
       ann.window_start AS announcement_window_start,
       ann.window_end AS announcement_window_end,
       ann.as_of AS announcement_as_of,
@@ -150,6 +162,29 @@ export async function getPreviousScore(db: D1Database, productId: string): Promi
     WHERE product_id = ? ORDER BY analyzed_at DESC LIMIT 1
   `).bind(productId).first<{ barometer_score: number }>();
   return row?.barometer_score ?? null;
+}
+
+export async function getPreviousSnapshotContext(
+  db: D1Database,
+  productId: string,
+): Promise<PreviousSnapshotContext | null> {
+  const row = await db.prepare(`
+    SELECT barometer_score, summary, positive_signals_json, negative_signals_json
+    FROM sentiment_snapshots
+    WHERE product_id = ? ORDER BY analyzed_at DESC LIMIT 1
+  `).bind(productId).first<{
+    barometer_score: number;
+    summary: string;
+    positive_signals_json: string;
+    negative_signals_json: string;
+  }>();
+  if (!row) return null;
+  return {
+    barometerScore: row.barometer_score,
+    summary: row.summary,
+    positiveSignals: parseJson(row.positive_signals_json, []),
+    negativeSignals: parseJson(row.negative_signals_json, []),
+  };
 }
 
 export async function getHistory(db: D1Database, productId: string, days: number) {

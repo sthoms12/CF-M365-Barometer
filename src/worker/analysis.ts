@@ -90,6 +90,24 @@ export class RunStateConflictError extends Error {
   }
 }
 
+export class RunNotFoundError extends Error {
+  readonly errorCode = "RUN_NOT_FOUND" as const;
+
+  constructor(message = "Analysis run not found") {
+    super(message);
+    this.name = "RunNotFoundError";
+  }
+}
+
+export class InsufficientEvidenceError extends Error {
+  readonly errorCode = "INSUFFICIENT_EVIDENCE" as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "InsufficientEvidenceError";
+  }
+}
+
 /** States from which an ingest may proceed; terminal states are immutable. */
 const INGESTABLE_STATUSES = ["pending", "collecting", "synthesizing"];
 
@@ -116,7 +134,7 @@ export async function ingestAnalysis(
   const run = await env.DB.prepare(`
     SELECT id, product_id, status FROM analysis_runs WHERE id = ?
   `).bind(runId).first<{ id: string; product_id: string; status: string }>();
-  if (!run) throw new Error("Analysis run not found");
+  if (!run) throw new RunNotFoundError();
 
   const completed = await env.DB.prepare(
     "SELECT id, barometer_score FROM sentiment_snapshots WHERE analysis_run_id = ?",
@@ -144,7 +162,11 @@ export async function ingestAnalysis(
   const classified = payload.evidence
     .filter((item) => sentimentById.has(item.id))
     .map((item) => ({ ...item, sentiment: sentimentById.get(item.id) as Sentiment }));
-  if (classified.length < MIN_CLASSIFIED_EVIDENCE) throw new Error("INSUFFICIENT_EVIDENCE");
+  if (classified.length < MIN_CLASSIFIED_EVIDENCE) {
+    throw new InsufficientEvidenceError(
+      `Classified ${classified.length} evidence items; at least ${MIN_CLASSIFIED_EVIDENCE} are required`,
+    );
+  }
 
   const score = calculateScore(classified.map((item) => item.sentiment));
   const previousScore = await getPreviousScore(env.DB, product.id);

@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import { ingestPayloadSchema } from "../shared/contracts";
 import { buildHomeSections } from "../shared/home";
-import { AiScoringError, RunStateConflictError, ingestAnalysis } from "./analysis";
+import {
+  AiScoringError,
+  InsufficientEvidenceError,
+  RunNotFoundError,
+  RunStateConflictError,
+  ingestAnalysis,
+} from "./analysis";
 import {
   getHistory,
   getMentions,
@@ -194,13 +200,34 @@ app.post("/api/internal/analysis-runs/:id/start", async (context) => {
   return context.json({ ok: true });
 });
 app.post("/api/internal/analysis-runs/:id/ingest", async (context) => {
-  const payload = ingestPayloadSchema.parse(await context.req.json());
+  let rawBody: unknown;
+  try {
+    rawBody = await context.req.json();
+  } catch {
+    return context.json({ error: "Expected a JSON object" }, 400);
+  }
+  const parsed = ingestPayloadSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return context.json(
+      { error: "Invalid ingest payload", issues: parsed.error.issues.map((issue) => issue.message) },
+      400,
+    );
+  }
   const runId = context.req.param("id");
   try {
-    return context.json(await ingestAnalysis(context.env, runId, payload));
+    return context.json(await ingestAnalysis(context.env, runId, parsed.data));
   } catch (error) {
+    if (error instanceof RunNotFoundError) {
+      return context.json({ error: error.message }, 404);
+    }
     if (error instanceof RunStateConflictError) {
       return context.json({ error: error.message }, 409);
+    }
+    if (error instanceof InsufficientEvidenceError) {
+      const message = error.message.slice(0, 1000);
+      console.warn(JSON.stringify({ event: "insufficient_evidence", runId, message }));
+      await markRunFailed(context.env.DB, runId, error.errorCode, message);
+      return context.json({ errorCode: error.errorCode, message }, 422);
     }
     if (!(error instanceof AiScoringError)) throw error;
     const message = (error.message || "AI scoring failed").slice(0, 1000);

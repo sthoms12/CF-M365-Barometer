@@ -379,6 +379,64 @@ describe("internal analysis bot API", () => {
     expect(await (await api(env, "/api/internal/analysis-runs/due")).json()).toEqual({ slugs: [] });
   });
 
+  it("returns 400 on malformed or invalid ingest payloads and 404 on unknown runs", async () => {
+    const { sqlite, db } = createDatabase();
+    insertProduct(sqlite, { id: "prod-old", slug: "oldest-due", name: "Oldest Due" });
+    const env = createEnv(db, async () => ({ response: aiAnalysis }));
+
+    const created = await api(env, "/api/internal/analysis-runs", { method: "POST", body: "{}" });
+    const { runId } = await created.json() as { runId: string };
+
+    const badJson = await api(env, `/api/internal/analysis-runs/${runId}/ingest`, {
+      method: "POST",
+      body: "{not-json",
+    });
+    expect(badJson.status).toBe(400);
+    expect(runRow(sqlite, runId).status).toBe("pending");
+
+    const badSchema = await api(env, `/api/internal/analysis-runs/${runId}/ingest`, {
+      method: "POST",
+      body: JSON.stringify({ ...ingestBody, evidence: [] }),
+    });
+    expect(badSchema.status).toBe(400);
+    expect(runRow(sqlite, runId).status).toBe("pending");
+
+    const missingRun = await api(env, "/api/internal/analysis-runs/missing-run/ingest", {
+      method: "POST",
+      body: JSON.stringify(ingestBody),
+    });
+    expect(missingRun.status).toBe(404);
+  });
+
+  it("returns 422, marks the run failed, and defers one day when fewer than three items are classified", async () => {
+    const { sqlite, db } = createDatabase();
+    insertProduct(sqlite, { id: "prod-old", slug: "oldest-due", name: "Oldest Due" });
+    const env = createEnv(db, async () => ({
+      response: {
+        ...aiAnalysis,
+        classifications: [
+          { id: "1", sentiment: "positive" },
+          { id: "2", sentiment: "neutral" },
+        ],
+      },
+    }));
+
+    const created = await api(env, "/api/internal/analysis-runs", { method: "POST", body: "{}" });
+    const { runId } = await created.json() as { runId: string };
+    const res = await api(env, `/api/internal/analysis-runs/${runId}/ingest`, {
+      method: "POST",
+      body: JSON.stringify(ingestBody),
+    });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ errorCode: "INSUFFICIENT_EVIDENCE" });
+    expect(runRow(sqlite, runId)).toMatchObject({
+      status: "failed",
+      errorCode: "INSUFFICIENT_EVIDENCE",
+    });
+    expect(productRow(sqlite, "prod-old").deferredDay).toBe(1);
+    expect(await (await api(env, "/api/internal/analysis-runs/due")).json()).toEqual({ slugs: [] });
+  });
+
   it("defers a product for one day when the bot reports failure", async () => {
     const { sqlite, db } = createDatabase();
     insertProduct(sqlite, { id: "prod-old", slug: "oldest-due", name: "Oldest Due" });

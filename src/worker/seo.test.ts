@@ -176,6 +176,9 @@ describe("public HTML", () => {
     expect(html).toContain("Useful drafts");
     expect(html).toContain("Hallucinations");
     expect(html).toContain("reddit: 4");
+    expect(html).toContain('<span>reddit</span><div><i style="width:100%"></i></div><strong>4</strong>');
+    expect(html).toContain('<span>x</span><div><i style="width:25%"></i></div><strong>1</strong>');
+    expect(html).toContain('<span>blogs</span><div><i style="width:0%"></i></div><strong>0</strong>');
     expect(html).toContain("Helpful for drafts.");
     expect(html).toContain("https://example.com/thread");
     const json = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];

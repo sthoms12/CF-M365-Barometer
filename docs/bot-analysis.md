@@ -145,6 +145,8 @@ If Workers AI scoring fails, the response is `500` instead of a generic error bo
 
 That run is marked `failed`, and the product's `next_analysis_at` is set to one day later.
 
+If fewer than 3 evidence items are classified, the response is `422` with `errorCode` `INSUFFICIENT_EVIDENCE`; the run is marked `failed` and the product is deferred by one day. Invalid JSON or schema payloads return `400`, unknown run IDs return `404`, and terminal runs return `409`.
+
 ## Fail
 
 ```http

@@ -34,7 +34,7 @@ npm run dev
 ```
 
 The app builds the React frontend with Vite and serves it through Workers Static Assets at the URL printed by Wrangler.
-Local mode serves public, admin, Cron, and D1 behavior. Workers AI is remote-only, so test evidence ingestion against a logged-in remote development session or the deployed Worker.
+Local mode serves public, internal API, Cron, and D1 behavior. Workers AI is remote-only, so test evidence ingestion against a logged-in remote development session or the deployed Worker.
 
 ## Production Setup
 

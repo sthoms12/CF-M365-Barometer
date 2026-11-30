@@ -1,6 +1,6 @@
 # Production Handoff
 
-Last updated: November 12, 2026
+Last updated: November 30, 2026
 
 This describes the repository as it is now. It does not record live row counts, secret values, or whether a deploy is currently enabled. Check those where this document says to check.
 
@@ -11,7 +11,7 @@ This describes the repository as it is now. It does not record live row counts, 
 - Worker name: `m365-barometer` (`wrangler.jsonc`)
 - D1 database name used by the deploy workflow: `m365-barometer`
 - Canonical origin hardcoded for public pages: `https://www.m365-barometer.com` (`CANONICAL_ORIGIN` in `src/worker/seo.ts`)
-- Public pages: `/`, `/products`, `/products/:slug`, `/methodology`, `/about`, plus Markdown mirrors
+- Public pages: `/`, `/products`, `/products/:slug`, `/methodology`, `/about`, `/privacy`, `/terms`, plus Markdown mirrors
 - Health route: `GET /api/health` returns `{"ok":true}`
 
 The deployed origin is the `PUBLIC_BASE_URL` repository variable. When `CUSTOM_DOMAIN` is set, `scripts/render-production-config.mjs` turns off `workers.dev` and adds that hostname as a route. Neither variable is stored in the repository.
@@ -38,10 +38,17 @@ The deployed origin is the `PUBLIC_BASE_URL` repository variable. When `CUSTOM_D
 
 `migrations/0004_weekly_signals.sql` creates the `signals` table and writes Wikipedia and Hacker News match settings onto the seeded rows.
 
+`migrations/0005_microsoft_announcements.sql` creates `product_announcements` to store 30-day rolling Message Center and M365 Roadmap counts per product (shown as Microsoft investment).
+
+`migrations/0006_add_admin_products.sql` restores `microsoft-intune` and `microsoft-entra` and adds `copilot-studio` (Microsoft Copilot Studio) and `microsoft-purview` (Microsoft Purview).
+
+`migrations/0007_movement_drivers.sql` adds `movement_drivers_json` to `sentiment_snapshots` for delta-aware "Why it moved" drivers.
+
 A database that already applied an earlier copy of a migration will not replay that file. Do not treat the migration text as a live inventory. To see what production currently stores, query D1 database `m365-barometer`:
 
 - `products` for the catalog (`slug`, `is_active`, `lifecycle_status`, `last_analyzed_at`)
 - `sentiment_snapshots` for completed sentiment readings
+- `product_announcements` for 30-day Microsoft investment counts
 - `signals` for weekly supply and demand rows
 - `d1_migrations` for which migration files have been applied
 

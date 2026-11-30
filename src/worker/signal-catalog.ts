@@ -128,6 +128,22 @@ export const PRODUCT_SIGNAL_MAP: readonly ProductSignalProfile[] = [
     wikipediaEstimated: true,
     hnQuery: '"Microsoft Entra" OR "Entra ID"',
   },
+  {
+    slug: "copilot-studio",
+    services: ["Microsoft Copilot Studio"],
+    titlePhrases: ["copilot studio"],
+    wikipediaTitle: "Microsoft_Copilot_Studio",
+    wikipediaEstimated: false,
+    hnQuery: '"Copilot Studio"',
+  },
+  {
+    slug: "microsoft-purview",
+    services: ["Microsoft Purview"],
+    titlePhrases: ["microsoft purview"],
+    wikipediaTitle: "Microsoft_Purview",
+    wikipediaEstimated: false,
+    hnQuery: '"Microsoft Purview"',
+  },
 ];
 
 const BY_SLUG = new Map(PRODUCT_SIGNAL_MAP.map((profile) => [profile.slug, profile]));

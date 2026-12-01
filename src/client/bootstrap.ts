@@ -7,6 +7,7 @@ export type ProductBootstrap = {
   product: ProductSummary;
   mentions: Array<Record<string, unknown>>;
   history: Array<{ analyzedAt: string; barometerScore: number }>;
+  relatedProducts?: ProductSummary[];
 };
 
 function readJson<T>(id: string): T | null {

@@ -514,4 +514,19 @@ describe("footer and static pages", () => {
     expect(page.markdown).not.toContain("<");
     expect(page.markdown.toLowerCase()).not.toContain("sthoms");
   });
+
+  it("includes BreadcrumbList schema, breadcrumbs, and related product links on product pages", () => {
+    const primary = product();
+    const sibling = product({ id: "prod-teams", slug: "teams-phone", name: "Teams Phone", description: "Cloud calling for Microsoft Teams" });
+    const page = buildProductPage(primary, [], [], [primary, sibling]);
+    const html = applySeoToShell(shell, page);
+    expect(html).toContain('aria-label="Breadcrumb"');
+    expect(html).toContain('href="/products/teams-phone"');
+    expect(html).toContain("Related Microsoft 365 products");
+    const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "{}") as {
+      "@graph": Array<{ "@type": string; itemListElement?: Array<{ name: string; item: string }> }>;
+    };
+    const bc = data["@graph"].find((node) => node["@type"] === "BreadcrumbList");
+    expect(bc?.itemListElement?.map((i) => i.name)).toEqual(["Home", "Products", primary.name]);
+  });
 });

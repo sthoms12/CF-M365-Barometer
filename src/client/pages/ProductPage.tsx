@@ -3,10 +3,14 @@ import { Link, useParams } from "react-router-dom";
 import { snapshotEvidenceWeight, type ProductSummary, type SupplyDemandScore } from "../../shared/contracts";
 import { api, formatDate } from "../api";
 import { readProductBootstrap } from "../bootstrap";
-import { EmptyState, MicrosoftInvestmentPanel, Momentum, Score, TemperatureBadge } from "../components";
+import { EmptyState, MicrosoftInvestmentPanel, Momentum, ProductCard, Score, TemperatureBadge } from "../components";
 import { MentionList, TrendChart } from "../product-visuals";
 
-type Detail = { product: ProductSummary; mentions: Array<Record<string, unknown>> };
+type Detail = {
+  product: ProductSummary;
+  mentions: Array<Record<string, unknown>>;
+  relatedProducts?: ProductSummary[];
+};
 
 function withEstimate(text: string, estimated: boolean): string {
   return estimated ? `${text} (estimate)` : text;
@@ -34,7 +38,11 @@ export function ProductPage() {
   const { slug } = useParams();
   const initial = readProductBootstrap();
   const matched = initial && initial.product.slug === slug ? initial : null;
-  const [detail, setDetail] = useState<Detail | null>(matched ? { product: matched.product, mentions: matched.mentions } : null);
+  const [detail, setDetail] = useState<Detail | null>(
+    matched
+      ? { product: matched.product, mentions: matched.mentions, relatedProducts: matched.relatedProducts }
+      : null,
+  );
   const [history, setHistory] = useState<Array<{ analyzedAt: string; barometerScore: number }>>(matched?.history ?? []);
   const [loading, setLoading] = useState<boolean>(!matched);
   const [error, setError] = useState<string>("");
@@ -108,7 +116,7 @@ export function ProductPage() {
       </main>
     );
   }
-  const { product, mentions } = detail;
+  const { product, mentions, relatedProducts = [] } = detail;
   const snapshot = product.snapshot;
   const evidence = snapshot ? snapshotEvidenceWeight(snapshot) : null;
   const drivers = snapshot?.movementDrivers ?? [];
@@ -117,6 +125,13 @@ export function ProductPage() {
     : 1;
   return (
     <main className="page-shell">
+      <nav className="breadcrumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><Link to="/">Home</Link></li>
+          <li><Link to="/products">Products</Link></li>
+          <li aria-current="page">{product.name}</li>
+        </ol>
+      </nav>
       {error && (
         <div className="error-panel" role="alert">
           <p>{error}</p>
@@ -182,6 +197,16 @@ export function ProductPage() {
           </section>
           <section className="detail-band"><h2>Sample public mentions</h2><MentionList mentions={mentions} /></section>
         </>
+      )}
+      {relatedProducts.length > 0 && (
+        <section className="detail-band">
+          <h2>Related Microsoft 365 products</h2>
+          <div className="product-grid">
+            {relatedProducts.map((related) => (
+              <ProductCard key={related.slug} product={related} />
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );

@@ -140,7 +140,9 @@ app.get("/api/products/:slug", async (context) => {
   if (!product) return context.json({ error: "Product not found" }, 404);
   const mentions = product.snapshot ? await getMentions(context.env.DB, product.snapshot.id) : [];
   const supplyDemand = await readSupplyDemand(context.env.DB, product.id);
-  return context.json({ product: { ...product, supplyDemand }, mentions });
+  const allProducts = await getProducts(context.env.DB);
+  const relatedProducts = allProducts.filter((item) => item.slug !== product.slug).slice(0, 6);
+  return context.json({ product: { ...product, supplyDemand }, mentions, relatedProducts });
 });
 
 app.get("/api/products/:slug/history", async (context) => {
@@ -383,7 +385,8 @@ async function renderHtmlPage(
       analyzedAt: String(row.analyzedAt ?? ""),
       barometerScore: Number(row.barometerScore ?? 0),
     }));
-    page = buildProductPage({ ...product, supplyDemand }, mentions, history);
+    const relatedProducts = products.filter((item) => item.slug !== product.slug).slice(0, 6);
+    page = buildProductPage({ ...product, supplyDemand }, mentions, history, relatedProducts);
   }
 
   return renderPreparedPage(context, page, markdown);

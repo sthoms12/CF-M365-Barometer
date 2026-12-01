@@ -188,6 +188,7 @@ export function buildHomePage(products: ProductSummary[]): PublicPage {
 export function buildProductsPage(products: ProductSummary[]): PublicPage {
   const items = products.map((product) => `<li>${renderProductSummary(product)}</li>`).join("");
   const semantic = `<main>
+    <nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Products</li></ol></nav>
     <h1>Microsoft 365 Products</h1>
     <p>Every active product receives an automated Last30Days reading once per week.</p>
     ${items ? `<ul>${items}</ul>` : "<p>No active products are stored.</p>"}
@@ -199,7 +200,13 @@ export function buildProductsPage(products: ProductSummary[]): PublicPage {
     canonicalPath: "/products",
     mainHtml,
     markdown: semanticHtmlToMarkdown(semantic),
-    jsonLd: graph(catalogDataset(products, canonicalUrl("/products"))),
+    jsonLd: graph(
+      catalogDataset(products, canonicalUrl("/products")),
+      breadcrumbList([
+        { name: "Home", path: "/" },
+        { name: "Products", path: "/products" },
+      ]),
+    ),
   };
 }
 
@@ -479,12 +486,24 @@ export function buildProductPage(
   product: ProductSummary,
   mentions: PublicMention[],
   history: ShellHistoryPoint[] = [],
+  relatedProducts: ProductSummary[] = [],
 ): PublicPage {
   const snapshot = product.snapshot;
   const description = metaDescription(
     snapshot?.summary || product.description || `${product.name} on M365 Barometer.`,
   );
   const path = `/products/${encodeURIComponent(product.slug)}`;
+  const related = relatedProducts.filter((item) => item.slug !== product.slug).slice(0, 6);
+  const relatedSection = related.length
+    ? `<h2>Related Microsoft 365 products</h2><ul>${related
+        .map(
+          (item) =>
+            `<li><a href="/products/${encodeURIComponent(item.slug)}">${escapeHtml(item.name)}</a>${
+              item.description ? ` — ${escapeHtml(item.description)}` : ""
+            }</li>`,
+        )
+        .join("")}</ul>`
+    : "";
   const sections = [
     snapshot ? readingSection(snapshot) : "<p>No automated reading is stored for this product yet.</p>",
     product.isStale ? "<p>Stale</p>" : "",
@@ -501,8 +520,10 @@ export function buildProductPage(
     supplyDemandSection(product.supplyDemand),
     investmentSection(product),
     mentions.length ? mentionSection(mentions) : "",
+    relatedSection,
   ].join("");
   const semantic = `<main>
+    <nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/products">Products</a></li><li aria-current="page">${escapeHtml(product.name)}</li></ol></nav>
     <p>Microsoft 365 community barometer</p>
     <h1>${escapeHtml(product.name)}</h1>
     ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}
@@ -510,14 +531,21 @@ export function buildProductPage(
     ${sections}
     <p><a href="/products">All products</a></p>
   </main>`;
-  const mainHtml = `<div class="crawl-copy">${semantic}</div>${renderProductAppShell(product, mentions, history)}`;
+  const mainHtml = `<div class="crawl-copy">${semantic}</div>${renderProductAppShell(product, mentions, history, related)}`;
   return {
     title: `${product.name} Sentiment & User Issues | M365 Barometer`,
     description,
     canonicalPath: path,
     mainHtml,
     markdown: semanticHtmlToMarkdown(semantic),
-    jsonLd: graph(productDataset(product, canonicalUrl(path))),
+    jsonLd: graph(
+      productDataset(product, canonicalUrl(path)),
+      breadcrumbList([
+        { name: "Home", path: "/" },
+        { name: "Products", path: "/products" },
+        { name: product.name, path },
+      ]),
+    ),
   };
 }
 
@@ -762,7 +790,19 @@ function documentGraph(name: string, description: string, url: string) {
   };
 }
 
-function graph(dataset: unknown) {
+function breadcrumbList(items: Array<{ name: string; path: string }>) {
+  return {
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: canonicalUrl(item.path),
+    })),
+  };
+}
+
+function graph(...entities: unknown[]) {
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -774,7 +814,7 @@ function graph(dataset: unknown) {
         description: SITE_DESCRIPTION,
         publisher: publisher(),
       },
-      dataset,
+      ...entities,
     ],
   };
 }

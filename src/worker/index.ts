@@ -55,33 +55,16 @@ const HTML_HEADERS = {
 // Hash of the <noscript><style> rule in index.html so no 'unsafe-inline' is needed in style-src.
 const NOSCRIPT_STYLE_HASH = "'sha256-tPLngu2SYtCi9m+3RsEaUlBzkEuM+m0L+qmkbtcJAYc='";
 
-const TIGHTENED_CSP = [
-  "default-src 'self'",
-  "script-src 'self' https://static.cloudflareinsights.com",
-  "script-src-attr 'none'",
-  `style-src 'self' ${NOSCRIPT_STYLE_HASH}`,
-  "style-src-attr 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self' https://cloudflareinsights.com",
-  "frame-src 'none'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'none'",
-  "upgrade-insecure-requests",
-].join("; ");
-
 export const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": [
     "default-src 'self'",
-    "script-src 'self' https://static.cloudflareinsights.com https://glass-portfolio.sthoms105.workers.dev",
+    "script-src 'self' https://static.cloudflareinsights.com",
     "script-src-attr 'none'",
     `style-src 'self' ${NOSCRIPT_STYLE_HASH}`,
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    "connect-src 'self' https://cloudflareinsights.com https://glass-portfolio.sthoms105.workers.dev",
+    "connect-src 'self' https://cloudflareinsights.com",
     "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",
@@ -89,7 +72,6 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "form-action 'none'",
     "upgrade-insecure-requests",
   ].join("; "),
-  "Content-Security-Policy-Report-Only": TIGHTENED_CSP,
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",

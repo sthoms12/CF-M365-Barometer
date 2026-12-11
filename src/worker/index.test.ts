@@ -309,7 +309,11 @@ describe("public crawl routes", () => {
     const { bindings } = env();
     for (const url of ["http://localhost/", "http://localhost/api/health", "http://localhost/does-not-exist"]) {
       const response = await app.request(url, {}, bindings);
-      expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
+      const csp = response.headers.get("content-security-policy") ?? "";
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).not.toContain("glass-portfolio");
+      expect(csp).not.toContain(".workers.dev");
+      expect(response.headers.get("content-security-policy-report-only")).toBeNull();
       expect(response.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");

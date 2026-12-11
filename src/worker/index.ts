@@ -55,6 +55,23 @@ const HTML_HEADERS = {
 // Hash of the <noscript><style> rule in index.html so no 'unsafe-inline' is needed in style-src.
 const NOSCRIPT_STYLE_HASH = "'sha256-tPLngu2SYtCi9m+3RsEaUlBzkEuM+m0L+qmkbtcJAYc='";
 
+const TIGHTENED_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://static.cloudflareinsights.com",
+  "script-src-attr 'none'",
+  `style-src 'self' ${NOSCRIPT_STYLE_HASH}`,
+  "style-src-attr 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+  "upgrade-insecure-requests",
+].join("; ");
+
 export const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": [
     "default-src 'self'",
@@ -72,6 +89,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "form-action 'none'",
     "upgrade-insecure-requests",
   ].join("; "),
+  "Content-Security-Policy-Report-Only": TIGHTENED_CSP,
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -342,6 +360,31 @@ app.get("/terms.md", (context) => renderPreparedPage(context, buildTermsPage(), 
 function wantsMarkdown(context: { req: { header: (name: string) => string | undefined } }): boolean {
   return (context.req.header("accept") ?? "").toLowerCase().includes("text/markdown");
 }
+
+const ANALYTICS_GET_PATHS = new Set(["/s.js", "/replay.js"]);
+const ANALYTICS_POST_PATHS = new Set(["/e", "/f"]);
+
+app.all("/_a/*", async (context) => {
+  const upstreamPath = context.req.path.slice("/_a".length);
+  const method = context.req.method;
+  const allowed =
+    ((method === "GET" || method === "HEAD") && ANALYTICS_GET_PATHS.has(upstreamPath)) ||
+    (method === "POST" && ANALYTICS_POST_PATHS.has(upstreamPath));
+  if (!allowed) return new Response("Not found", { status: 404 });
+  if (!context.env.ANALYTICS) return new Response("Analytics proxy unavailable", { status: 503 });
+
+  const incomingUrl = new URL(context.req.url);
+  const upstreamUrl = new URL(`${upstreamPath}${incomingUrl.search}`, "https://analytics.internal");
+  const upstreamResponse = await context.env.ANALYTICS.fetch(new Request(upstreamUrl, context.req.raw));
+  const headers = new Headers(upstreamResponse.headers);
+  headers.delete("access-control-allow-origin");
+  headers.delete("set-cookie");
+  return new Response(upstreamResponse.body, {
+    status: upstreamResponse.status,
+    statusText: upstreamResponse.statusText,
+    headers,
+  });
+});
 
 app.notFound((context) => {
   if (isApiPath(context.req.path)) return context.json({ error: "Not found" }, 404);

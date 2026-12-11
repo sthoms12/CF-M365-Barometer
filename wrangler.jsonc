@@ -31,6 +31,12 @@
   "ai": {
     "binding": "AI"
   },
+  "services": [
+    {
+      "binding": "ANALYTICS",
+      "service": "glass-portfolio"
+    }
+  ],
   "vars": {
     "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
   },

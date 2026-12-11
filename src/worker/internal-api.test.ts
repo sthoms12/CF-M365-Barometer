@@ -208,6 +208,7 @@ function createEnv(db: D1Database, ai?: () => Promise<unknown> | unknown): Env {
     INGEST_TOKEN: TOKEN,
     AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     ASSETS: {} as Fetcher,
+    ANALYTICS: {} as Fetcher,
     AI: { run: async () => (ai ? ai() : { response: null }) } as unknown as Env["AI"],
     PUBLIC_API_RATE_LIMITER: { limit: async () => ({ success: true }) },
   } as Env;
@@ -378,6 +379,7 @@ describe("internal analysis bot API", () => {
       INGEST_TOKEN: TOKEN,
       AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
       ASSETS: {} as Fetcher,
+      ANALYTICS: {} as Fetcher,
       AI: {
         run: async (_model: string, input: { messages: Array<{ content: string }> }) => {
           prompts.push(input.messages[0]?.content ?? "");

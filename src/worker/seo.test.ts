@@ -343,7 +343,9 @@ describe("public HTML", () => {
     // No shell fragment was spliced into the document by a $ pattern.
     expect(html.match(/<div id="root">/g)).toHaveLength(1);
     expect(html.match(/<title>/g)).toHaveLength(1);
-    expect(html.match(/glass-portfolio/g)).toHaveLength(1);
+    expect(html.match(/\/_a\/s\.js/g)).toHaveLength(1);
+    expect(html).not.toContain("glass-portfolio");
+    expect(html).not.toContain(".workers.dev");
     expect(html).not.toContain("$$</title>");
   });
 });

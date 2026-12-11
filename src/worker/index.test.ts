@@ -40,10 +40,15 @@ const pending = {
   snapshot_id: null,
 };
 
-function env(assetsFetch?: (request: Request) => Promise<Response>) {
+function env(
+  assetsFetch?: (request: Request) => Promise<Response>,
+  analyticsFetch?: (request: Request) => Promise<Response>,
+) {
   const fetched: string[] = [];
+  const analyticsFetched: Array<{ method: string; path: string; body: string }> = [];
   return {
     fetched,
+    analyticsFetched,
     bindings: {
       DB: {
         prepare(sql: string) {
@@ -85,6 +90,21 @@ function env(assetsFetch?: (request: Request) => Promise<Response>) {
             return new Response(shell, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
           }
           return new Response("missing", { status: 404 });
+        },
+      },
+      ANALYTICS: {
+        fetch: async (request: Request) => {
+          const path = new URL(request.url).pathname;
+          const body = request.method === "POST" ? await request.text() : "";
+          analyticsFetched.push({ method: request.method, path, body });
+          if (analyticsFetch) return analyticsFetch(request);
+          return new Response("console.log('ok');", {
+            status: 200,
+            headers: {
+              "content-type": "text/javascript; charset=utf-8",
+              "access-control-allow-origin": "*",
+            },
+          });
         },
       },
       PUBLIC_API_RATE_LIMITER: {
@@ -308,5 +328,45 @@ describe("public crawl routes", () => {
     // API calls on workers.dev stay reachable (e.g. external ingestion bot).
     const apiResponse = await app.request("https://m365-barometer.example.workers.dev/api/health", {}, bindings);
     expect(apiResponse.status).toBe(200);
+  });
+
+  it("proxies allowed same-origin analytics paths and blocks other /_a/* paths", async () => {
+    const { bindings, analyticsFetched } = env();
+
+    const scriptRes = await app.request("http://localhost/_a/s.js", {}, bindings);
+    expect(scriptRes.status).toBe(200);
+    expect(scriptRes.headers.get("content-type")).toContain("text/javascript");
+    expect(scriptRes.headers.get("access-control-allow-origin")).toBeNull();
+    expect(await scriptRes.text()).toBe("console.log('ok');");
+
+    const eventRes = await app.request("http://localhost/_a/e", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ project: "m365barometer", events: [] }),
+    }, bindings);
+    expect(eventRes.status).toBe(200);
+
+    const flagsRes = await app.request("http://localhost/_a/f", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ project: "m365barometer" }),
+    }, bindings);
+    expect(flagsRes.status).toBe(200);
+
+    expect(analyticsFetched).toEqual([
+      { method: "GET", path: "/s.js", body: "" },
+      { method: "POST", path: "/e", body: JSON.stringify({ project: "m365barometer", events: [] }) },
+      { method: "POST", path: "/f", body: JSON.stringify({ project: "m365barometer" }) },
+    ]);
+
+    for (const [method, url] of [
+      ["GET", "http://localhost/_a/admin"],
+      ["GET", "http://localhost/_a/e"],
+      ["POST", "http://localhost/_a/s.js"],
+    ] as const) {
+      const blocked = await app.request(url, { method }, bindings);
+      expect(blocked.status).toBe(404);
+    }
+    expect(analyticsFetched).toHaveLength(3);
   });
 });

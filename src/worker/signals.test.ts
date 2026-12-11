@@ -162,6 +162,7 @@ function env(db: D1Database): Env {
     INGEST_TOKEN: TOKEN,
     AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     ASSETS: { fetch: async () => new Response("missing", { status: 404 }) } as unknown as Fetcher,
+    ANALYTICS: { fetch: async () => new Response("missing", { status: 404 }) } as unknown as Fetcher,
     AI: { run: async () => ({ response: null }) } as unknown as Env["AI"],
     PUBLIC_API_RATE_LIMITER: { limit: async () => ({ success: true }) },
   } as Env;

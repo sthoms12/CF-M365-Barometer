@@ -257,8 +257,9 @@ export function buildMethodologyPage(): PublicPage {
         paragraphs: [
           `Classified evidence is positive, neutral, or negative. The score is ${midpoint} when nothing was classified. Otherwise it starts at ${midpoint}, adds ${midpoint} times the share of items that are positive, and subtracts ${midpoint} times the share of items that are negative. The result is rounded to the nearest integer and kept inside 0–100. Neutral items stay in the share and do not push the score. Every classified item counts equally.`,
           `A reading is stored only when at least ${MIN_CLASSIFIED_EVIDENCE} evidence items were classified.`,
+          "Readings analyzed before December 17, 2026 were classified by Meta Llama 3.3 70B through Cloudflare Workers AI. Readings from December 17, 2026 are classified by Muse. The classification step changed; the score formula, temperature, momentum, and confidence rules did not.",
           "Momentum is this score minus the product's previous stored score. With no previous score, momentum is 0.",
-          "When a previous reading exists, Workers AI also summarizes 1–3 concise movement drivers explaining what shifted in public discussion compared to the prior reading. Movement drivers do not alter the deterministic score.",
+          "When a previous reading exists, the analysis also summarizes 1–3 concise movement drivers explaining what shifted in public discussion compared to the prior reading. Movement drivers do not alter the deterministic score.",
         ],
       },
       {

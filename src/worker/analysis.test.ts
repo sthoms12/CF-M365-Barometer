@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AI_ANALYSIS_MAX_TOKENS, analysisModelInput, parseAiAnalysisResponse } from "./analysis";
+import { ingestPayloadSchema } from "../shared/contracts";
+import { AI_ANALYSIS_MAX_TOKENS, MUSE_SCORER_MODEL, analysisModelInput, parseAiAnalysisResponse } from "./analysis";
 
 const response = {
   classifications: [{ id: "evidence-1", sentiment: "positive" }],
@@ -79,5 +80,32 @@ describe("Workers AI response parsing", () => {
     expect(prompt).toContain("Mixed feedback on calendar speed.");
     expect(prompt).toContain("Missing PST support");
     expect(prompt).toContain("movementDrivers");
+  });
+
+  it("accepts optional pre-computed analysis in ingestPayloadSchema", () => {
+    const base = {
+      collectorVersion: "meta-muse-1",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2026-12-17T00:00:00.000Z",
+      sourceStatus: { reddit: "available" as const },
+      evidence: [
+        { id: "evidence-1", source: "reddit", title: "Thread", excerpt: "Helpful update.", rank: 1 },
+      ],
+    };
+
+    const withoutAnalysis = ingestPayloadSchema.parse(base);
+    expect(withoutAnalysis.analysis).toBeUndefined();
+
+    const withAnalysis = ingestPayloadSchema.parse({
+      ...base,
+      analysis: {
+        classifications: response.classifications,
+        summary: response.summary,
+        positiveSignals: response.positiveSignals,
+        negativeSignals: response.negativeSignals,
+      },
+    });
+    expect(withAnalysis.analysis).toEqual(response);
+    expect(MUSE_SCORER_MODEL).toBe("muse");
   });
 });

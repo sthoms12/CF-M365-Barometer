@@ -367,6 +367,69 @@ describe("internal analysis bot API", () => {
     expect(result.score).toBe(50);
     expect(runRow(sqlite, runId).status).toBe("completed");
     expect(productRow(sqlite, "prod-old").deferredWeek).toBe(1);
+    const snapshot = sqlite.prepare(
+      "SELECT ai_model AS aiModel FROM sentiment_snapshots WHERE id = ?",
+    ).get(result.snapshotId) as { aiModel: string };
+    expect(snapshot.aiModel).toBe(env.AI_MODEL);
+  });
+
+  it("uses supplied analysis without calling Workers AI and stores ai_model as muse", async () => {
+    const { sqlite, db } = createDatabase();
+    insertProduct(sqlite, { id: "prod-old", slug: "oldest-due", name: "Oldest Due" });
+    const env = createEnv(db, async () => {
+      throw new Error("env.AI.run must not be called when analysis is supplied");
+    });
+
+    const created = await api(env, "/api/internal/analysis-runs", { method: "POST", body: "{}" });
+    const { runId } = await created.json() as { runId: string };
+    expect((await api(env, `/api/internal/analysis-runs/${runId}/start`, { method: "POST", body: "{}" })).status).toBe(200);
+
+    const ingested = await api(env, `/api/internal/analysis-runs/${runId}/ingest`, {
+      method: "POST",
+      body: JSON.stringify({ ...ingestBody, analysis: aiAnalysis }),
+    });
+    expect(ingested.status).toBe(200);
+    const result = await ingested.json() as { snapshotId: string; score: number };
+    expect(result.snapshotId).toEqual(expect.any(String));
+    expect(result.score).toBe(50);
+    expect(runRow(sqlite, runId).status).toBe("completed");
+    expect(productRow(sqlite, "prod-old").deferredWeek).toBe(1);
+    const snapshot = sqlite.prepare(
+      "SELECT ai_model AS aiModel FROM sentiment_snapshots WHERE id = ?",
+    ).get(result.snapshotId) as { aiModel: string };
+    expect(snapshot.aiModel).toBe("muse");
+  });
+
+  it("fails with INSUFFICIENT_EVIDENCE when supplied analysis classifies fewer than three items", async () => {
+    const { sqlite, db } = createDatabase();
+    insertProduct(sqlite, { id: "prod-old", slug: "oldest-due", name: "Oldest Due" });
+    const env = createEnv(db, async () => {
+      throw new Error("env.AI.run must not be called when analysis is supplied");
+    });
+
+    const created = await api(env, "/api/internal/analysis-runs", { method: "POST", body: "{}" });
+    const { runId } = await created.json() as { runId: string };
+
+    const res = await api(env, `/api/internal/analysis-runs/${runId}/ingest`, {
+      method: "POST",
+      body: JSON.stringify({
+        ...ingestBody,
+        analysis: {
+          ...aiAnalysis,
+          classifications: [
+            { id: "1", sentiment: "positive" },
+            { id: "2", sentiment: "neutral" },
+          ],
+        },
+      }),
+    });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ errorCode: "INSUFFICIENT_EVIDENCE" });
+    expect(runRow(sqlite, runId)).toMatchObject({
+      status: "failed",
+      errorCode: "INSUFFICIENT_EVIDENCE",
+    });
+    expect(productRow(sqlite, "prod-old").deferredDay).toBe(1);
   });
 
   it("stores empty movementDrivers on first reading and delta-aware drivers on subsequent readings", async () => {

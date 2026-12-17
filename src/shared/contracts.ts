@@ -28,16 +28,6 @@ export const evidenceItemSchema = z.object({
 
 export type EvidenceItem = z.infer<typeof evidenceItemSchema>;
 
-export const ingestPayloadSchema = z.object({
-  collectorVersion: z.string().min(1).max(80),
-  windowStart: z.string().datetime(),
-  windowEnd: z.string().datetime(),
-  sourceStatus: sourceStatusSchema,
-  evidence: z.array(evidenceItemSchema).min(1).max(60),
-});
-
-export type IngestPayload = z.infer<typeof ingestPayloadSchema>;
-
 export const aiAnalysisSchema = z.object({
   classifications: z.array(
     z.object({
@@ -52,6 +42,17 @@ export const aiAnalysisSchema = z.object({
 });
 
 export type AiAnalysis = z.infer<typeof aiAnalysisSchema>;
+
+export const ingestPayloadSchema = z.object({
+  collectorVersion: z.string().min(1).max(80),
+  windowStart: z.string().datetime(),
+  windowEnd: z.string().datetime(),
+  sourceStatus: sourceStatusSchema,
+  evidence: z.array(evidenceItemSchema).min(1).max(60),
+  analysis: aiAnalysisSchema.optional(),
+});
+
+export type IngestPayload = z.infer<typeof ingestPayloadSchema>;
 
 export type SourceBreakdown = Record<SourceCategory, number>;
 

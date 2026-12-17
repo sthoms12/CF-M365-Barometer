@@ -15,6 +15,8 @@ type AiTextResponse = { response?: unknown };
 // Workers AI defaults max_tokens to 256, which truncates JSON once classifications pass about 12 items.
 // 4096 covers 60 compact {id, sentiment} labels plus the summary, signals, and movement drivers, inside the 24,000-token context window.
 export const AI_ANALYSIS_MAX_TOKENS = 4096;
+/** Stored as ai_model for readings classified by Muse instead of Workers AI. */
+export const MUSE_SCORER_MODEL = "muse";
 /** A reading is stored only when at least this many evidence items were classified. */
 export const MIN_CLASSIFIED_EVIDENCE = 3;
 
@@ -184,7 +186,7 @@ export async function ingestAnalysis(
   }
 
   const previous = await getPreviousSnapshotContext(env.DB, product.id);
-  const ai = await analyzeWithRetry(env, product.name, payload.evidence, previous);
+  const ai = payload.analysis ?? (await analyzeWithRetry(env, product.name, payload.evidence, previous));
   const sentimentById = new Map(ai.classifications.map((item) => [item.id, item.sentiment]));
   const classified = payload.evidence
     .filter((item) => sentimentById.has(item.id))
@@ -238,7 +240,7 @@ export async function ingestAnalysis(
       calculateVolume(classified.length), ai.summary, JSON.stringify(ai.positiveSignals),
       JSON.stringify(ai.negativeSignals), JSON.stringify(movementDrivers),
       JSON.stringify(breakdown), JSON.stringify(payload.sourceStatus),
-      classified.length, env.AI_MODEL,
+      classified.length, payload.analysis ? MUSE_SCORER_MODEL : env.AI_MODEL,
       runId, now,
     ),
     ...samples.map((item, index) => env.DB.prepare(`
